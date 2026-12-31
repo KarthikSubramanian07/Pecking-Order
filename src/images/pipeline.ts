@@ -22,8 +22,7 @@ export interface WorkerRequest {
   blob: Blob
 }
 export type WorkerResponse =
-  | { id: number; ok: true; image: StoredImage }
-  | { id: number; ok: false; message: string }
+  { id: number; ok: true; image: StoredImage } | { id: number; ok: false; message: string }
 
 /** Scales `size` so its longest side is at most `maxSide`. Never upscales. */
 export function fitWithin(size: Size, maxSide = MAX_SIDE): Size {
