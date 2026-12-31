@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { strToU8, zipSync } from 'fflate'
+import { strToU8, type Zippable, zipSync } from 'fflate'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createBoard, opAddItems } from '@/core/board'
 import { getImage, putImage, resetDbForTests } from './db'
@@ -81,6 +81,9 @@ describe('.peck files', () => {
 
 const manifest = () => strToU8(JSON.stringify({ format: 'pecking-order', version: 1 }))
 
+/** Images as `exportPeck` writes them: stored, not deflated. */
+const stored = (bytes: Uint8Array): [Uint8Array, { level: 0 }] => [bytes, { level: 0 }]
+
 /** Rewrites the uncompressed size every central directory entry declares. */
 function declareSizes(zip: Uint8Array, size: number, match: (name: string) => boolean) {
   const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength)
@@ -109,12 +112,15 @@ describe('.peck imports against hostile files', () => {
   it('never inflates image entries the board does not reference', async () => {
     const board = createBoard()
     opAddItems(board, [{ label: 'Text only' }])
-    const files: Record<string, Uint8Array> = {
+    const bomb = `images/${'b'.repeat(64)}`
+    const files: Zippable = {
       'peck.json': manifest(),
       'board.json': strToU8(JSON.stringify(board)),
+      [bomb]: new Uint8Array(6 * 1024 * 1024),
     }
-    for (let i = 0; i < 20; i++) files[`images/${i.toString(16).padStart(64, '0')}`] = PNG
-    const zip = declareSizes(zipSync(files), 0xffffffff, (n) => n.startsWith('images/'))
+    for (let i = 0; i < 20; i++) files[`images/${i.toString(16).padStart(64, '0')}`] = stored(PNG)
+    const forged = (n: string) => n.startsWith('images/') && n !== bomb
+    const zip = declareSizes(zipSync(files), 0xffffffff, forged)
     const { board: restored, skippedImages } = await importPeck(new Blob([zip as BlobPart]))
     expect(restored.title).toBe(board.title)
     expect(skippedImages).toBe(0)
@@ -127,14 +133,29 @@ describe('.peck imports against hostile files', () => {
       board,
       hashes.map((image) => ({ label: image.slice(0, 4), image })),
     )
-    const files: Record<string, Uint8Array> = {
+    const files: Zippable = {
       'peck.json': manifest(),
       'board.json': strToU8(JSON.stringify(board)),
     }
-    for (const h of hashes) files[`images/${h}`] = PNG
+    for (const h of hashes) files[`images/${h}`] = stored(PNG)
     // Each entry claims just under the per-image cap; 60 of them blow the budget.
     const zip = declareSizes(zipSync(files), 5 * 1024 * 1024 - 1, (n) => n.startsWith('images/'))
     await expect(importPeck(new Blob([zip as BlobPart]))).rejects.toThrow(/too much/)
+  })
+
+  it('refuses a deflated entry that claims more than deflate can hold', async () => {
+    const board = createBoard()
+    const h = 'd'.repeat(64)
+    opAddItems(board, [{ label: 'Forged', image: h }])
+    const files = {
+      'peck.json': manifest(),
+      'board.json': strToU8(JSON.stringify(board)),
+      [`images/${h}`]: PNG,
+    }
+    // Under the per-image cap, so it is fflate that turns the whole file away.
+    const zip = declareSizes(zipSync(files), 5 * 1024 * 1024 - 1, (n) => n.startsWith('images/'))
+    await expect(importPeck(new Blob([zip as BlobPart]))).rejects.toThrow(/\.peck file/)
+    expect(await getImage(h)).toBeUndefined()
   })
 
   it('skips images whose header declares an implausible size', async () => {
