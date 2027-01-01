@@ -6,6 +6,7 @@ import { ShortcutsDialog } from './ShortcutsDialog'
 
 // Heavier dialogs load on demand to keep first paint lean.
 const SearchDialog = lazy(() => import('./SearchDialog'))
+const ShareDialog = lazy(() => import('./ShareDialog'))
 const ExportDialog = lazy(() => import('./ExportDialog'))
 const PeckOffDialog = lazy(() => import('./PeckOffDialog'))
 
@@ -20,6 +21,7 @@ export function Dialogs() {
       <Suspense fallback={null}>
         {dialog === 'search' && <SearchDialog open onClose={close} />}
         {dialog === 'export' && <ExportDialog open onClose={close} />}
+        {dialog === 'share' && <ShareDialog onClose={close} />}
         {dialog === 'peckoff' && <PeckOffDialog open onClose={close} />}
       </Suspense>
     </>

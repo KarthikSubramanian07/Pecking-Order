@@ -7,7 +7,7 @@ import type { ItemId } from '@/core/types'
 
 type ThemePref = 'system' | 'light' | 'dark'
 export type ItemSize = 'sm' | 'md' | 'lg'
-type DialogId = 'new' | 'search' | 'export' | 'shortcuts' | 'item' | 'peckoff' | null
+type DialogId = 'new' | 'search' | 'export' | 'share' | 'shortcuts' | 'item' | 'peckoff' | null
 
 export const ITEM_SIZE_PX: Record<ItemSize, number> = { sm: 64, md: 80, lg: 112 }
 

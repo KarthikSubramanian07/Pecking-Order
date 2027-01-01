@@ -9,6 +9,11 @@ describe('router', () => {
     expect(parseRoute('/b/../etc')).toEqual({ name: 'home' })
     expect(parseRoute('/b/<script>')).toEqual({ name: 'home' })
   })
+  it('reserves only the share fragment on the home path for read-only boards', () => {
+    expect(parseRoute('/', '#share=abc-_')).toEqual({ name: 'shared', payload: 'abc-_' })
+    expect(parseRoute('/', '#main')).toEqual({ name: 'home' })
+    expect(parseRoute('/b/local', '#share=abc')).toEqual({ name: 'board', id: 'local' })
+  })
   it('builds board paths', () => {
     expect(boardPath('b_x')).toBe('/b/b_x')
   })

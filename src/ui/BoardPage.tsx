@@ -33,8 +33,8 @@ export default function BoardPage({ id }: { id: string }) {
         <Hen size={80} mood="bob" />
         <h1>This board flew the coop.</h1>
         <p>
-          Boards are saved only in the browser that made them, so a link to one won't open anywhere
-          else. To share a ranking, export it as an image or a .peck backup.
+          This address only works in the browser that saved the board. Ask the owner to choose Share
+          as a link in View and settings, export an image or send a .peck backup.
         </p>
         <Link to="/" className={btn.button} data-variant="primary">
           Back home

@@ -18,13 +18,14 @@ const HOME_TITLE = 'Pecking Order: rank anything'
 // The board (drag and drop, motion, dialogs) loads only when a board opens,
 // so the home page stays light.
 const BoardPage = lazy(() => import('./BoardPage'))
+const SharedBoardPage = lazy(() => import('./SharedBoardPage'))
 
 export function App() {
   const ready = useBoardStore((s) => s.ready)
   const itemSize = useUiStore((s) => s.itemSize)
   const route = useRoute()
   useTheme()
-  useGlobalShortcuts()
+  useGlobalShortcuts(route.name !== 'shared')
 
   useEffect(() => {
     void useBoardStore.getState().init()
@@ -38,8 +39,9 @@ export function App() {
   }, [])
 
   useEffect(() => {
-    if (route.name !== 'home') return
-    document.title = HOME_TITLE
+    if (route.name === 'board') return
+    document.title = route.name === 'shared' ? 'Shared ranking · Pecking Order' : HOME_TITLE
+    if (route.name === 'shared') useUiStore.getState().close()
     void useBoardStore.getState().closeBoard()
   }, [route])
 
@@ -49,22 +51,37 @@ export function App() {
 
   return (
     <div className={styles.app} data-wide={route.name === 'board' || undefined}>
-      <a className={styles.skip} href="#main">
-        Skip to content
-      </a>
+      {route.name === 'shared' ? (
+        // A jump to #main would replace the shared ranking in the fragment.
+        <button
+          type="button"
+          className={styles.skip}
+          onClick={() => document.getElementById('main')?.focus()}
+        >
+          Skip to content
+        </button>
+      ) : (
+        <a className={styles.skip} href="#main">
+          Skip to content
+        </a>
+      )}
       <TopBar onBoard={route.name === 'board'} />
       {!ready ? (
         <p className={styles.hatching}>Hatching…</p>
-      ) : route.name === 'board' ? (
-        <Suspense fallback={<p className={styles.hatching}>Hatching…</p>}>
-          <BoardPage key={route.id} id={route.id} />
-        </Suspense>
-      ) : (
+      ) : route.name === 'home' ? (
         <Home />
+      ) : (
+        <Suspense fallback={<p className={styles.hatching}>Hatching…</p>}>
+          {route.name === 'shared' ? (
+            <SharedBoardPage key={route.payload} payload={route.payload} />
+          ) : (
+            <BoardPage key={route.id} id={route.id} />
+          )}
+        </Suspense>
       )}
       <Footer />
       <Dialogs />
-      <DropZone />
+      {route.name !== 'shared' && <DropZone />}
       <Busy />
       <Toasts />
     </div>

@@ -1,15 +1,22 @@
 /**
- * A deliberately tiny History API router: two routes don't justify a
- * dependency. Boards live at /b/<id>; everything else is the home page.
+ * Local boards live at /b/<id>. A shared ranking lives in a fragment
+ * on the home path so its contents stay in the browser.
  * Cloudflare Pages rewrites /b/* to index.html (see public/_redirects).
  */
 import { type AnchorHTMLAttributes, type MouseEvent, useSyncExternalStore } from 'react'
 
-export type Route = { name: 'home' } | { name: 'board'; id: string }
+export type Route =
+  { name: 'home' } | { name: 'board'; id: string } | { name: 'shared'; payload: string }
+
+const SHARE_HASH = '#share='
+export const sharePath = (payload: string): string => `/${SHARE_HASH}${payload}`
 
 const BOARD_RE = /^\/b\/([\w-]{1,64})\/?$/
 
-export function parseRoute(pathname: string): Route {
+export function parseRoute(pathname: string, hash = ''): Route {
+  if (pathname === '/' && hash.startsWith(SHARE_HASH)) {
+    return { name: 'shared', payload: hash.slice(SHARE_HASH.length) }
+  }
   const m = BOARD_RE.exec(pathname)
   return m?.[1] ? { name: 'board', id: m[1] } : { name: 'home' }
 }
@@ -24,9 +31,11 @@ const notify = () => {
 function subscribe(cb: () => void) {
   listeners.add(cb)
   window.addEventListener('popstate', cb)
+  window.addEventListener('hashchange', cb)
   return () => {
     listeners.delete(cb)
     window.removeEventListener('popstate', cb)
+    window.removeEventListener('hashchange', cb)
   }
 }
 
@@ -34,9 +43,10 @@ let cachedPath = ''
 let cachedRoute: Route = { name: 'home' }
 function snapshot(): Route {
   // Return a stable object per path so React doesn't re-render needlessly.
-  if (location.pathname !== cachedPath) {
-    cachedPath = location.pathname
-    cachedRoute = parseRoute(cachedPath)
+  const path = location.pathname + location.hash
+  if (path !== cachedPath) {
+    cachedPath = path
+    cachedRoute = parseRoute(location.pathname, location.hash)
   }
   return cachedRoute
 }
@@ -46,7 +56,7 @@ export function useRoute(): Route {
 }
 
 export function navigate(path: string, opts: { replace?: boolean } = {}): void {
-  if (path === location.pathname) return
+  if (path === location.pathname + location.hash) return
   if (opts.replace) history.replaceState(null, '', path)
   else history.pushState(null, '', path)
   window.scrollTo({ top: 0 })

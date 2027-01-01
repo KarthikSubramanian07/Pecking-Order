@@ -13,6 +13,7 @@ import {
   Keyboard,
   Moon,
   Plus,
+  ShareNetwork,
   SquaresFour,
   Sun,
   Trash,
@@ -144,9 +145,14 @@ export function TopBar({ onBoard: onBoardRoute }: { onBoard: boolean }) {
                 onSelect: () => setPref('showLabels', !showLabels),
               },
               onBoard && {
+                label: 'Share as a link',
+                icon: <ShareNetwork size={16} />,
+                separated: true,
+                onSelect: () => open('share'),
+              },
+              onBoard && {
                 label: 'Back up this board',
                 icon: <DownloadSimple size={16} />,
-                separated: true,
                 onSelect: () => void downloadBackup(),
               },
               onBoard && {
