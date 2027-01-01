@@ -51,6 +51,55 @@ async function expectFocused(locator: Locator) {
   await expect(locator).toBeFocused()
 }
 
+test('a shared ranking opens read-only and only a remix gets a local board', async ({
+  page,
+  browser,
+}) => {
+  await openBoard(page)
+  await addItems(page, ['Apple', 'Pear'])
+  await tile(page, 'Apple').focus()
+  await page.keyboard.press('1')
+  await page.getByRole('button', { name: 'View and settings' }).click()
+  await page.getByRole('menuitem', { name: 'Share as a link' }).click()
+  const field = page.getByRole('textbox', { name: 'Board link' })
+  await expect(field).toHaveValue(/^https?:\/\/[^/]+\/#share=[A-Za-z0-9_-]+$/)
+  const url = await field.inputValue()
+
+  // Another browser context has no access to the sender's IndexedDB.
+  const context = await browser.newContext({ viewport: page.viewportSize() })
+  try {
+    const reader = await context.newPage()
+    await reader.goto(url)
+    await expect(reader.getByRole('heading', { name: 'Fruit' })).toBeVisible()
+    await expect(reader.getByRole('region', { name: 'Tier S' })).toContainText('Apple')
+    await expect(reader.getByRole('region', { name: 'Unranked' })).toContainText('Pear')
+    await expect(reader.locator('#quick-add')).toHaveCount(0)
+    await reader.getByRole('button', { name: 'Skip to content' }).press('Enter')
+    await expect(reader.getByRole('main')).toBeFocused()
+    await expect(reader).toHaveURL(url)
+    await expectNoSeriousViolations(reader, 'shared ranking')
+    await reader.getByRole('link', { name: 'Pecking Order home' }).click()
+    await expect(reader.locator('#start-title')).toBeVisible()
+    await expect(reader.locator('a[href^="/b/"]')).toHaveCount(0)
+    await reader.goBack()
+    await expect(reader.getByRole('button', { name: 'Remix this' })).toBeVisible()
+    await reader.goto(new URL('/#share=invalid!', url).href)
+    await expect(
+      reader.getByRole('heading', { name: 'Could not open this ranking.' }),
+    ).toBeVisible()
+    await reader.goBack()
+    await reader.getByRole('button', { name: 'Remix this' }).click()
+    await expect(reader).toHaveURL(/\/b\//)
+    expect(reader.url()).not.toBe(page.url())
+    await expect(tier(reader, 'S')).toContainText('Apple')
+    await expect(coop(reader)).toContainText('Pear')
+    await reader.reload()
+    await expect(tier(reader, 'S')).toContainText('Apple')
+  } finally {
+    await context.close()
+  }
+})
+
 test.describe('axe, populated board and every dialog', () => {
   for (const scheme of ['light', 'dark'] as const) {
     test(`no serious violations (${scheme})`, async ({ page }) => {
@@ -81,6 +130,13 @@ test.describe('axe, populated board and every dialog', () => {
 
       const dialogs: [string, (p: Page) => Promise<void>][] = [
         ['New pecking order', (p) => p.getByRole('button', { name: 'New', exact: true }).click()],
+        [
+          'Share as a link',
+          async (p) => {
+            await p.getByRole('button', { name: 'View and settings' }).click()
+            await p.getByRole('menuitem', { name: 'Share as a link' }).click()
+          },
+        ],
         ['Export image', (p) => p.getByRole('button', { name: 'Export', exact: true }).click()],
         [
           'Search free images',

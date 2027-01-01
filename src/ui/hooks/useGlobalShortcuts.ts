@@ -6,8 +6,9 @@ import { isTypingTarget } from '../chrome/keys'
 import { ingestTransfer } from './useIngest'
 
 /** App-wide keys and paste. Never fires while the user is typing in a field. */
-export function useGlobalShortcuts(): void {
+export function useGlobalShortcuts(enabled: boolean): void {
   useEffect(() => {
+    if (!enabled) return
     const onKey = (e: KeyboardEvent) => {
       if (isTypingTarget(e.target) || useUiStore.getState().dialog) return
       const mod = e.metaKey || e.ctrlKey
@@ -39,5 +40,5 @@ export function useGlobalShortcuts(): void {
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('paste', onPaste)
     }
-  }, [])
+  }, [enabled])
 }
