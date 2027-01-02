@@ -3,7 +3,7 @@
  * Anonymous use allows page_size ≤ 20 and roughly 20 requests a minute.
  */
 
-import { getJson, PAGE_SIZE, SearchError } from './http'
+import { getJson, PAGE_SIZE } from './http'
 import type { ImageSearchResult, ImageSource } from './types'
 
 const API = 'https://api.openverse.org/v1/images/'
@@ -23,12 +23,11 @@ interface OpenverseResponse {
   results?: OpenverseImage[]
 }
 
-export function openverseUrl(query: string, page = 1): URL {
+export function openverseUrl(query: string): URL {
   const url = new URL(API)
   url.search = new URLSearchParams({
     q: query,
     page_size: String(PAGE_SIZE),
-    page: String(page),
     mature: 'false',
   }).toString()
   return url
@@ -74,16 +73,7 @@ export const openverse: ImageSource = {
   async search(query, opts = {}) {
     const q = query.trim()
     if (!q) return []
-    const page = opts.page ?? 1
-    try {
-      const body = await getJson<OpenverseResponse>(openverseUrl(q, page), NAME, {
-        signal: opts.signal,
-      })
-      return mapOpenverseResponse(body)
-    } catch (err) {
-      // Anonymous clients get 401 past the last page they may see: that's the end.
-      if (err instanceof SearchError && err.status === 401 && page > 1) return []
-      throw err
-    }
+    const body = await getJson<OpenverseResponse>(openverseUrl(q), NAME, { signal: opts.signal })
+    return mapOpenverseResponse(body)
   },
 }

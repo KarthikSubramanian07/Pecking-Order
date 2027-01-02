@@ -49,7 +49,7 @@ interface PackRef {
 }
 
 export interface Board {
-  /** Schema version, bump and add a migration in `migrate.ts` on change. */
+  /** Schema version, bump and add a migration in `parseBoard` on change. */
   v: 1
   id: string
   title: string

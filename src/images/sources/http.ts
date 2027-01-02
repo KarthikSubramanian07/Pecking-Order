@@ -13,16 +13,6 @@ export const WIKIMEDIA_HEADERS = {
   'Api-User-Agent': 'PeckingOrder/0.1 (https://github.com/KarthikSubramanian07/Pecking-Order)',
 }
 
-export class SearchError extends Error {
-  constructor(
-    message: string,
-    readonly status?: number,
-  ) {
-    super(message)
-    this.name = 'SearchError'
-  }
-}
-
 /** GETs JSON, turning every failure mode into a message fit for the search panel. */
 export async function getJson<T>(
   url: URL,
@@ -40,17 +30,16 @@ export async function getJson<T>(
         signal: timer.signal,
       })
     } catch {
-      throw new SearchError(`Couldn't reach ${sourceName}. Check your connection and try again.`)
+      throw new Error(`Couldn't reach ${sourceName}. Check your connection and try again.`)
     }
     if (res.status === 429) {
-      throw new SearchError(`${sourceName} is rate limited. Try again in a minute.`, 429)
+      throw new Error(`${sourceName} is rate limited. Try again in a minute.`)
     }
-    if (!res.ok)
-      throw new SearchError(`${sourceName} search failed (HTTP ${res.status}).`, res.status)
+    if (!res.ok) throw new Error(`${sourceName} search failed (HTTP ${res.status}).`)
     return (await res.json()) as T
   } catch (err) {
     if (opts.signal?.aborted) throw opts.signal.reason
-    if (timer.timedOut) throw new SearchError(`${sourceName} took too long to answer.`)
+    if (timer.timedOut) throw new Error(`${sourceName} took too long to answer.`)
     throw err
   } finally {
     timer.dispose()
@@ -68,7 +57,7 @@ export function mediaWikiPages<P extends { index?: number }>(
   sourceName: string,
 ): P[] {
   if (body.error) {
-    throw new SearchError(`${sourceName} search failed: ${body.error.info ?? 'unknown error'}.`)
+    throw new Error(`${sourceName} search failed: ${body.error.info ?? 'unknown error'}.`)
   }
   // formatversion=2 returns pages in arbitrary order; `index` is the rank.
   return [...(body.query?.pages ?? [])].sort((a, b) => (a.index ?? 0) - (b.index ?? 0))

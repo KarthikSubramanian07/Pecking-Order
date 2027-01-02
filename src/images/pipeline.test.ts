@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest'
 import { downscaleSteps, fitWithin, hasAlpha, MAX_SIDE, sha256Hex } from './pipeline'
 
