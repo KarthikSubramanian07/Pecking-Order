@@ -57,13 +57,13 @@ test('search does not claim "nothing found" before it has asked', async ({ page 
   const held = new Promise<void>((resolve) => {
     answer = resolve
   })
-  await page.route(/wikipedia\.org/, async (route) => {
+  await page.route(/^https:\/\/[a-z-]+\.wikipedia\.org\//, async (route) => {
     await held
     await route.fulfill({ json: {}, headers: { 'access-control-allow-origin': '*' } })
   })
   await page.getByRole('button', { name: 'Search', exact: true }).first().click()
   const nothing = page.getByText('Nothing found')
-  const asked = page.waitForRequest(/wikipedia\.org/)
+  const asked = page.waitForRequest(/^https:\/\/[a-z-]+\.wikipedia\.org\//)
   await page.getByLabel('Search images').fill('cat')
   expect(await nothing.count()).toBe(0)
   await asked
