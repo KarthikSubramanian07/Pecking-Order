@@ -71,3 +71,33 @@ test('search does not claim "nothing found" before it has asked', async ({ page 
   answer()
   await expect(nothing).toBeVisible()
 })
+
+test.describe('when part of the app fails to load', () => {
+  test('a board page offers a reload that recovers', async ({ page }) => {
+    await page.goto('/')
+    await page.route('**/assets/BoardPage-*.js', (route) => route.fulfill({ status: 404 }))
+    await page.locator('#start-title').fill('Fruit')
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('heading', { name: "This page didn't load." })).toBeVisible()
+
+    await page.unroute('**/assets/BoardPage-*.js')
+    await page.getByRole('button', { name: 'Reload' }).click()
+    await expect(page.locator('#quick-add')).toBeVisible()
+  })
+
+  test('a dialog fails on its own and keeps the board and its latest edit', async ({ page }) => {
+    await page.route('**/assets/ExportDialog-*.js', (route) => route.fulfill({ status: 404 }))
+    await openBoard(page, ['Apple'])
+    await page.getByRole('button', { name: /^Export/ }).click()
+    const dialog = page.getByRole('dialog', { name: "This part didn't load" })
+    await expect(dialog).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await expect(page.locator('[data-item-id]')).toHaveCount(1)
+
+    await page.getByRole('button', { name: /^Export/ }).click()
+    await dialog.getByRole('button', { name: 'Reload' }).click()
+    await expect(page.locator('#quick-add')).toBeVisible()
+    await expect(page.locator('[data-item-id]')).toHaveCount(1)
+  })
+})
