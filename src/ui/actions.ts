@@ -87,10 +87,30 @@ export function addItems(items: NewItem[], to: ContainerId = COOP): ItemId[] {
   return ids
 }
 
+/**
+ * Adds items that took a while to fetch to the board they were meant for,
+ * which may have been closed in the meantime. `where` names the place for a toast.
+ */
+export async function addItemsTo(
+  boardId: string,
+  items: NewItem[],
+): Promise<{ added: number; where: string }> {
+  let ids: ItemId[] = []
+  if (!items.length) return { added: 0, where: 'the Coop' }
+  const board = await boardActions().applyTo(boardId, (b) => {
+    ids = opAddItems(b, items)
+  })
+  if (!board) throw new Error('That board was deleted before its items were ready.')
+  if (boardActions().board?.id !== boardId) return { added: ids.length, where: `“${board.title}”` }
+  ui().hatch(ids)
+  return { added: ids.length, where: 'the Coop' }
+}
+
 /** Adds an ingest batch and reports what happened in one toast. */
-export function reportIngest(result: IngestResult): void {
-  const ids = addItems(result.items)
-  const added = ids.length
+export async function reportIngest(result: IngestResult, boardId?: string): Promise<void> {
+  const { added, where } = boardId
+    ? await addItemsTo(boardId, result.items)
+    : { added: 0, where: 'the Coop' }
   if (added < result.items.length) {
     ui().toast({
       message: `This board is full. A board holds up to ${MAX_ITEMS} items.`,
@@ -100,11 +120,13 @@ export function reportIngest(result: IngestResult): void {
   }
   const failed = result.failed.length
   if (added && !failed) {
-    ui().toast({ message: `Added ${added} ${added === 1 ? 'item' : 'items'} to the Coop` })
+    ui().toast({ message: `Added ${added} ${added === 1 ? 'item' : 'items'} to ${where}` })
   } else if (added && failed) {
     ui().toast({ message: `Added ${added}. ${failed} couldn't be read.`, tone: 'error' })
   } else if (failed) {
     ui().toast({ message: result.failed[0]?.reason ?? 'Nothing could be added.', tone: 'error' })
+  } else {
+    ui().toast({ message: 'No pictures or text in there to add.', tone: 'error' })
   }
 }
 

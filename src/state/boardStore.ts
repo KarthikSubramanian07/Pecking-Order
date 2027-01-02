@@ -30,6 +30,8 @@ interface BoardState {
   init(): Promise<void>
   /** Applies a mutating op to the board as one undoable step. */
   apply(op: (draft: Board) => void): void
+  /** Like `apply`, for a board that may no longer be open. Resolves with it, or null if deleted. */
+  applyTo(id: string, op: (draft: Board) => void): Promise<Board | null>
   beginGesture(): void
   /** Moves during a gesture: no history entries, no saves. */
   applyLive(op: (draft: Board) => void): void
@@ -111,6 +113,19 @@ export const useBoardStore = create<BoardState>()((set, get) => {
       if (next === board) return
       set({ board: next, history: record(history, board) })
       scheduleSave()
+    },
+
+    async applyTo(id, op) {
+      const stored = get().board?.id === id ? null : await storage.getBoard(id)
+      if (get().board?.id === id) {
+        get().apply(op)
+        return get().board
+      }
+      if (!stored) return null
+      const next = produce(stored, op)
+      await storage.putBoard(next)
+      await get().refreshBoards()
+      return next
     },
 
     beginGesture() {

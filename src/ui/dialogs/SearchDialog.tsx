@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { ingestUrl } from '@/images/ingest'
 import { type ImageSearchResult, SOURCES } from '@/images/sources'
+import { boardActions } from '@/state/boardStore'
 import { ui } from '@/state/uiStore'
 import { Check, MagnifyingGlass } from '@/ui/icons'
-import { addItems } from '../actions'
+import { addItemsTo } from '../actions'
 import btn from '../primitives/Button.module.css'
 import { Dialog } from '../primitives/Dialog'
 import styles from './dialogs.module.css'
@@ -61,20 +62,29 @@ export default function SearchDialog({ open, onClose }: { open: boolean; onClose
   }
 
   const add = async () => {
+    const boardId = boardActions().board?.id
+    if (!boardId) return
     setAdding(true)
     const chosen = [...picked.values()]
     const settled = await Promise.allSettled(
       chosen.map((r) => ingestUrl(r.fetchUrl, r.credit, r.title)),
     )
     const items = settled.flatMap((s) => (s.status === 'fulfilled' ? [s.value] : []))
-    addItems(items)
     const failed = chosen.length - items.length
-    ui().toast({
-      message: failed
-        ? `Added ${items.length}. ${failed} wouldn't download.`
-        : `Added ${items.length} to the Coop`,
-      tone: failed && !items.length ? 'error' : 'info',
-    })
+    try {
+      const { where } = await addItemsTo(boardId, items)
+      ui().toast({
+        message: failed
+          ? `Added ${items.length}. ${failed} wouldn't download.`
+          : `Added ${items.length} to ${where}`,
+        tone: failed && !items.length ? 'error' : 'info',
+      })
+    } catch (err) {
+      ui().toast({
+        message: err instanceof Error ? err.message : 'Something went wrong.',
+        tone: 'error',
+      })
+    }
     setAdding(false)
     setPicked(new Map())
     onClose()

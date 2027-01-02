@@ -6,12 +6,13 @@ import { useBoardStore } from '@/state/boardStore'
 import { ui } from '@/state/uiStore'
 import { boardPath, navigate } from './router'
 
-export async function startBlank(title?: string, preset?: TierPreset): Promise<void> {
+export async function startBlank(title?: string, preset?: TierPreset): Promise<string> {
   const id = await useBoardStore.getState().newBoard({
     title: title?.trim() || 'Untitled pecking order',
     ...(preset ? { preset } : {}),
   })
   navigate(boardPath(id))
+  return id
 }
 
 export async function startFromPack(pack: PackSummary): Promise<void> {
