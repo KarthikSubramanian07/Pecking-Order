@@ -36,7 +36,8 @@ const UNSAVED_IMAGE_GRACE_MS = 60 * 60 * 1000
 let dbPromise: Promise<IDBPDatabase<PeckDB>> | null = null
 
 function db(): Promise<IDBPDatabase<PeckDB>> {
-  dbPromise ??= openDB<PeckDB>(DB_NAME, DB_VERSION, {
+  if (dbPromise) return dbPromise
+  const opening = openDB<PeckDB>(DB_NAME, DB_VERSION, {
     upgrade(database) {
       database.createObjectStore('boards', { keyPath: 'id' })
       database.createObjectStore('images', { keyPath: 'hash' })
@@ -44,11 +45,18 @@ function db(): Promise<IDBPDatabase<PeckDB>> {
     },
     blocking() {
       // Another tab wants to upgrade: step aside so it can.
-      void dbPromise?.then((d) => d.close())
-      dbPromise = null
+      void opening.then((d) => d.close())
+      forget()
     },
+    terminated: forget,
   })
-  return dbPromise
+  // A connection that failed to open or died must not be handed out again.
+  function forget() {
+    if (dbPromise === opening) dbPromise = null
+  }
+  opening.catch(forget)
+  dbPromise = opening
+  return opening
 }
 
 /** Test hook: close and forget the cached connection. */

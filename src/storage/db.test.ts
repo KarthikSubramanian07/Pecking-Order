@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { forceCloseDatabase } from 'fake-indexeddb'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createBoard, opAddItems } from '@/core/board'
-import { collectGarbage, getImage, putBoard, putImage, resetDbForTests } from './db'
+import { collectGarbage, getImage, listBoards, putBoard, putImage, resetDbForTests } from './db'
 
 const HOUR = 60 * 60 * 1000
 
@@ -45,5 +46,34 @@ describe('collectGarbage', () => {
     expect(await collectGarbage()).toBe(0)
     expect(await getImage('d'.repeat(64))).toBeDefined()
     expect(await getImage('e'.repeat(64))).toBeDefined()
+  })
+})
+
+describe('connection', () => {
+  const openRaw = (version?: number) =>
+    new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open('pecking-order', version)
+      req.onsuccess = () => resolve(req.result)
+      req.onerror = () => reject(req.error)
+    })
+
+  it('opens again after a failed attempt', async () => {
+    const newer = await openRaw(2)
+    await expect(listBoards()).rejects.toThrow()
+    newer.close()
+    await new Promise((r) => {
+      indexedDB.deleteDatabase('pecking-order').onsuccess = r
+    })
+    expect(await listBoards()).toEqual([])
+  })
+
+  it('opens again after the browser drops the connection', async () => {
+    const spy = vi.spyOn(IDBDatabase.prototype, 'transaction')
+    await listBoards()
+    const connection = spy.mock.contexts[0]
+    spy.mockRestore()
+    forceCloseDatabase(connection as never)
+    await new Promise((r) => setTimeout(r))
+    expect(await listBoards()).toEqual([])
   })
 })
