@@ -31,8 +31,8 @@ export default function SearchDialog({ open, onClose }: { open: boolean; onClose
     }
     const ctrl = new AbortController()
     reqRef.current = ctrl
+    setStatus('loading')
     const t = setTimeout(() => {
-      setStatus('loading')
       source
         .search(q, { signal: ctrl.signal })
         .then((r) => {

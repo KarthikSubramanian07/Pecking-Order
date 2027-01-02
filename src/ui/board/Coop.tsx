@@ -112,7 +112,7 @@ export function Coop({ items, dragging }: { items: ItemId[]; dragging: boolean }
         </div>
 
         <div className={styles.tools}>
-          {items.length > 6 && (
+          {(items.length > 6 || filter) && (
             <label className={styles.filter}>
               <MagnifyingGlass size={15} aria-hidden />
               <input
