@@ -74,7 +74,7 @@ async function checkDownload(url) {
 async function checkItem(item) {
   if (!item.wikipedia && !item.commons && !item.image) return { status: 'text' }
   try {
-    const resolved = await resolvePackImage(item, AbortSignal.timeout(120_000))
+    const resolved = await resolvePackImage(item, undefined, 120_000)
     if (!resolved) return { status: 'fail', reason: 'source has no image' }
     const problem = await checkDownload(resolved.url)
     if (problem) return { status: 'fail', reason: `${problem} (${resolved.url})` }

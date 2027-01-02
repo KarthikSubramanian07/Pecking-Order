@@ -4,10 +4,11 @@
  *
  * This file is also run directly by Node (scripts/verify-pack-images.mjs, via
  * type stripping) so contributors check images exactly the way the app
- * resolves them. Keep it free of `@/` runtime imports and TS-only syntax; the
- * one runtime import is relative, with its extension, so Node resolves it.
+ * resolves them. Keep it free of `@/` runtime imports and TS-only syntax;
+ * runtime imports are relative, with their extension, so Node resolves them.
  */
 import type { ImageCredit } from '@/core/types'
+import { deadline } from '../images/net.ts'
 import { parseInertHtml } from '../security/trustedTypes.ts'
 import type { PackItemSpec } from './types'
 
@@ -24,6 +25,7 @@ export const WIKIMEDIA_HEADERS: Readonly<Record<string, string>> = {
 /** Wikimedia only renders thumbnails at standard steps; anything else is a 400/429. */
 const TARGET_WIDTH = 500
 const MAX_URL_LENGTH = 2048
+const LOOKUP_TIMEOUT_MS = 15_000
 
 type Json = Record<string, unknown>
 const isObj = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -37,14 +39,20 @@ const str = (v: unknown): string | undefined => (typeof v === 'string' && v ? v 
 export async function resolvePackImage(
   item: PackItemSpec,
   signal?: AbortSignal,
+  timeoutMs = LOOKUP_TIMEOUT_MS,
 ): Promise<ResolvedImage | null> {
-  if (item.wikipedia) return resolveWikipedia(item.wikipedia, signal)
-  if (item.commons) return resolveCommons(item.commons, signal)
-  if (item.image) return { url: item.image, credit: { provider: 'pack', sourceUrl: item.image } }
-  return null
+  const timer = deadline(signal, timeoutMs)
+  try {
+    if (item.wikipedia) return await resolveWikipedia(item.wikipedia, timer.signal)
+    if (item.commons) return await resolveCommons(item.commons, timer.signal)
+    if (item.image) return { url: item.image, credit: { provider: 'pack', sourceUrl: item.image } }
+    return null
+  } finally {
+    timer.dispose()
+  }
 }
 
-async function getJson(url: string, signal: AbortSignal | undefined, what: string) {
+async function getJson(url: string, signal: AbortSignal, what: string) {
   const res = await fetch(url, {
     headers: WIKIMEDIA_HEADERS,
     credentials: 'omit',
@@ -56,10 +64,7 @@ async function getJson(url: string, signal: AbortSignal | undefined, what: strin
   return (await res.json()) as unknown
 }
 
-async function resolveWikipedia(
-  title: string,
-  signal: AbortSignal | undefined,
-): Promise<ResolvedImage | null> {
+async function resolveWikipedia(title: string, signal: AbortSignal): Promise<ResolvedImage | null> {
   // REST titles use underscores; encodeURIComponent keeps "AC/DC"-style slashes intact.
   const path = encodeURIComponent(title.trim().replaceAll(' ', '_'))
   const data = await getJson(
@@ -105,10 +110,7 @@ export function upscaleThumb(thumb: string, originalWidth: unknown): string {
   return `${m[1]}${TARGET_WIDTH}px-${m[3]}${query}`
 }
 
-async function resolveCommons(
-  file: string,
-  signal: AbortSignal | undefined,
-): Promise<ResolvedImage | null> {
+async function resolveCommons(file: string, signal: AbortSignal): Promise<ResolvedImage | null> {
   const params = new URLSearchParams({
     action: 'query',
     titles: file,
