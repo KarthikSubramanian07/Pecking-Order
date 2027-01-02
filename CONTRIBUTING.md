@@ -53,6 +53,7 @@ Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The short version:
 npm run lint && npm run typecheck && npm test && npm run e2e
 ```
 
-CI runs the same checks plus `npm audit`. Keep commits small with imperative
+CI runs the same checks plus `npm run knip` (unused code), `npm run icons -- --check`
+and `npm audit`. Keep commits small with imperative
 messages ("Add a 'clear all tiers' action", not "changes"). Screenshots in the PR
 description help a lot for anything visual: light and dark, desktop and phone.
