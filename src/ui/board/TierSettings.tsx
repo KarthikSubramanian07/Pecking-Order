@@ -1,11 +1,30 @@
-import { type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { opAddTier, opClearTier, opMoveTier, opRemoveTier, opUpdateTier } from '@/core/board'
 import { SWATCHES } from '@/core/palette'
-import type { Tier } from '@/core/types'
+import type { Tier, TierId } from '@/core/types'
 import { boardActions } from '@/state/boardStore'
 import { ui } from '@/state/uiStore'
 import { ArrowDown, ArrowUp, Broom, Plus, Trash } from '@/ui/icons'
 import styles from './TierSettings.module.css'
+
+/** A pause this long while picking a custom colour completes one undo step. */
+const COLOR_SETTLE_MS = 400
+let colorTimer: ReturnType<typeof setTimeout> | undefined
+
+/** The colour picker reports every shade the pointer crosses: shows it without an undo step. */
+function previewColor(tierId: TierId, color: string) {
+  if (colorTimer === undefined) boardActions().beginGesture()
+  clearTimeout(colorTimer)
+  boardActions().applyLive((b) => opUpdateTier(b, tierId, { color }))
+  colorTimer = setTimeout(commitColor, COLOR_SETTLE_MS)
+}
+
+function commitColor() {
+  if (colorTimer === undefined) return
+  clearTimeout(colorTimer)
+  colorTimer = undefined
+  boardActions().endGesture()
+}
 
 interface TierSettingsProps {
   tier: Tier
@@ -45,17 +64,20 @@ export function TierSettings({ tier, index, count, children }: TierSettingsProps
     }
   }, [open])
 
-  const commitLabel = () => {
+  useEffect(() => commitColor, [])
+
+  const commitDrafts = () => {
+    commitColor()
     if (draft.trim() && draft !== tier.label)
       apply((b) => opUpdateTier(b, tier.id, { label: draft }))
   }
   const close = () => {
-    commitLabel()
+    commitDrafts()
     setOpen(false)
   }
 
   const run = (fn: () => void) => () => {
-    commitLabel()
+    commitDrafts()
     fn()
     setOpen(false)
   }
@@ -82,7 +104,7 @@ export function TierSettings({ tier, index, count, children }: TierSettingsProps
         className={styles.pop}
         onToggle={(e) => {
           if ((e as unknown as { newState: string }).newState === 'closed') {
-            commitLabel()
+            commitDrafts()
             setOpen(false)
             anchor.current?.focus({ preventScroll: true })
           }
@@ -120,7 +142,10 @@ export function TierSettings({ tier, index, count, children }: TierSettingsProps
                   name={`${id}-color`}
                   className="sr-only"
                   checked={tier.color.toLowerCase() === s.hex.toLowerCase()}
-                  onChange={() => apply((b) => opUpdateTier(b, tier.id, { color: s.hex }))}
+                  onChange={() => {
+                    commitColor()
+                    apply((b) => opUpdateTier(b, tier.id, { color: s.hex }))
+                  }}
                 />
                 <span className="sr-only">{s.name}</span>
               </label>
@@ -129,7 +154,7 @@ export function TierSettings({ tier, index, count, children }: TierSettingsProps
               <input
                 type="color"
                 value={tier.color}
-                onChange={(e) => apply((b) => opUpdateTier(b, tier.id, { color: e.target.value }))}
+                onChange={(e) => previewColor(tier.id, e.target.value)}
                 aria-label="Custom colour"
               />
             </label>

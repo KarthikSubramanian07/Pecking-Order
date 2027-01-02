@@ -49,12 +49,11 @@ describe('wikipedia', () => {
     expect(results[1]?.thumbUrl).toBe(results[1]?.fetchUrl)
   })
 
-  it('builds a prefix search with paging', () => {
-    const url = wikipediaUrl('Tom Han', 2)
+  it('builds a prefix search', () => {
+    const url = wikipediaUrl('Tom Han')
     expect(url.origin).toBe('https://en.wikipedia.org')
     expect(url.searchParams.get('generator')).toBe('prefixsearch')
     expect(url.searchParams.get('gpssearch')).toBe('Tom Han')
-    expect(url.searchParams.get('gpsoffset')).toBe('20')
     expect(url.searchParams.get('pithumbsize')).toBe('500')
     expect(url.searchParams.get('origin')).toBe('*')
   })
@@ -111,10 +110,9 @@ describe('wikimedia commons', () => {
   })
 
   it('searches bitmaps only, at a standard thumbnail width', () => {
-    const url = commonsUrl('red panda', 3)
+    const url = commonsUrl('red panda')
     expect(url.searchParams.get('gsrsearch')).toBe('red panda filetype:bitmap')
     expect(url.searchParams.get('gsrnamespace')).toBe('6')
-    expect(url.searchParams.get('gsroffset')).toBe('40')
     expect(url.searchParams.get('iiurlwidth')).toBe('500')
   })
 
@@ -149,15 +147,13 @@ describe('openverse', () => {
   })
 
   it('stays within anonymous limits', () => {
-    const url = openverseUrl('panda', 2)
+    const url = openverseUrl('panda')
     expect(url.searchParams.get('page_size')).toBe('20')
-    expect(url.searchParams.get('page')).toBe('2')
     expect(url.searchParams.get('mature')).toBe('false')
   })
 
-  it('treats 401 past the first page as the end of results', async () => {
+  it('reports a refused search', async () => {
     stubJson({ detail: 'Authentication required' }, 401)
-    expect(await openverse.search('panda', { page: 13 })).toEqual([])
     await expect(openverse.search('panda')).rejects.toThrow(/HTTP 401/)
   })
 })

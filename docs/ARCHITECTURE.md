@@ -88,7 +88,8 @@ window, while item drags use pointer events, so the two never interfere.
    Safari, can't encode WebP), and hash the output with SHA-256. SVGs are
    rasterised and never stored as SVG.
 3. **Store** the Blob in IndexedDB keyed by its hash. Identical pictures are
-   stored once, and a garbage collector removes images no board references.
+   stored once, and a garbage collector removes images that no board references
+   and that were stored more than an hour ago (an import may still be running).
 
 Because every picture is a local Blob before it is ever drawn, the export canvas
 can never be tainted by a cross-origin image, which is the most common export

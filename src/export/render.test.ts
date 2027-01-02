@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { contrastRatio } from '@/core/palette'
 import { makeBoard, options } from '@/test/exportFixtures'
 import { renderBoardImage } from './render'
 
 interface Call {
   name: string
   args: unknown[]
+  fillStyle: unknown
 }
 
 /** A recording stand-in for CanvasRenderingContext2D (jsdom has no canvas). */
@@ -19,7 +21,7 @@ function fakeContext(calls: Call[]) {
     get(target, prop: string) {
       if (prop in target) return target[prop]
       return (...args: never[]) => {
-        calls.push({ name: prop, args })
+        calls.push({ name: prop, args, fillStyle: target.fillStyle })
         return special[prop]?.(...args)
       }
     },
@@ -97,6 +99,21 @@ describe('renderBoardImage', () => {
     expect(calls.filter((c) => c.name === 'drawImage')).toHaveLength(1)
     expect(texts()).toContain('Item 0.1')
     expect(ok.close).toHaveBeenCalled()
+  })
+
+  it('keeps tier labels readable on dark and light custom colours', async () => {
+    const board = makeBoard({ tiers: [0, 0], tierLabels: ['Dark', 'Light'] })
+    const [dark, light] = board.tiers
+    dark!.color = '#222222'
+    light!.color = '#fafafa'
+    for (const theme of ['light', 'dark'] as const) {
+      calls = []
+      await renderBoardImage(board, options({ theme }), { loadImage: async () => undefined })
+      for (const tier of board.tiers) {
+        const label = calls.find((c) => c.name === 'fillText' && c.args[0] === tier.label)
+        expect(contrastRatio(String(label?.fillStyle), tier.color)).toBeGreaterThan(4.5)
+      }
+    }
   })
 
   it('draws the hen watermark with Path2D strokes', async () => {

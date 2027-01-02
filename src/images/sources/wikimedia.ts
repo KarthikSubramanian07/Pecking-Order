@@ -30,7 +30,7 @@ interface CommonsPage {
   }[]
 }
 
-export function commonsUrl(query: string, page = 1): URL {
+export function commonsUrl(query: string): URL {
   const url = new URL(API)
   url.search = new URLSearchParams({
     action: 'query',
@@ -41,7 +41,6 @@ export function commonsUrl(query: string, page = 1): URL {
     gsrsearch: `${query} filetype:bitmap`,
     gsrnamespace: '6',
     gsrlimit: String(PAGE_SIZE),
-    gsroffset: String((page - 1) * PAGE_SIZE),
     prop: 'imageinfo',
     iiprop: 'url|mime|extmetadata',
     iiextmetadatafilter: 'LicenseShortName|Artist|AttributionRequired',
@@ -94,7 +93,7 @@ export const wikimedia: ImageSource = {
   async search(query, opts = {}) {
     const q = query.trim()
     if (!q) return []
-    const body = await getJson<MediaWikiResponse<CommonsPage>>(commonsUrl(q, opts.page), NAME, {
+    const body = await getJson<MediaWikiResponse<CommonsPage>>(commonsUrl(q), NAME, {
       signal: opts.signal,
       headers: WIKIMEDIA_HEADERS,
     })

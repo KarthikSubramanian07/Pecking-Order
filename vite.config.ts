@@ -69,6 +69,8 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    // Starts jsdom once per worker instead of once per file; files stay isolated.
+    pool: 'vmThreads',
     include: ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.mjs', 'functions/**/*.test.ts'],
     setupFiles: ['src/test/setup.ts'],
     css: { modules: { classNameStrategy: 'non-scoped' } },

@@ -24,7 +24,7 @@ interface WikipediaPage {
   thumbnail?: { source?: string }
 }
 
-export function wikipediaUrl(query: string, page = 1): URL {
+export function wikipediaUrl(query: string): URL {
   const url = new URL(API)
   url.search = new URLSearchParams({
     action: 'query',
@@ -34,7 +34,6 @@ export function wikipediaUrl(query: string, page = 1): URL {
     generator: 'prefixsearch',
     gpssearch: query,
     gpslimit: String(PAGE_SIZE),
-    gpsoffset: String((page - 1) * PAGE_SIZE),
     prop: 'pageimages|info',
     piprop: 'thumbnail',
     pithumbsize: '500',
@@ -73,7 +72,7 @@ export const wikipedia: ImageSource = {
   async search(query, opts = {}) {
     const q = query.trim()
     if (!q) return []
-    const body = await getJson<MediaWikiResponse<WikipediaPage>>(wikipediaUrl(q, opts.page), NAME, {
+    const body = await getJson<MediaWikiResponse<WikipediaPage>>(wikipediaUrl(q), NAME, {
       signal: opts.signal,
       headers: WIKIMEDIA_HEADERS,
     })

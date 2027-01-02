@@ -1,7 +1,7 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { opAddItems, opMoveItem } from '@/core/board'
 import { COOP } from '@/core/types'
-import { resetDbForTests } from '@/storage/db'
+import * as storage from '@/storage/db'
 import { useBoardStore } from './boardStore'
 
 const s = () => useBoardStore.getState()
@@ -9,7 +9,7 @@ const s = () => useBoardStore.getState()
 beforeEach(async () => {
   // Settle any debounced save from the previous test before wiping the DB.
   await s().flush()
-  await resetDbForTests()
+  await storage.resetDbForTests()
   await new Promise((r) => {
     const req = indexedDB.deleteDatabase('pecking-order')
     req.onsuccess = req.onerror = r
@@ -17,6 +17,10 @@ beforeEach(async () => {
   useBoardStore.setState({ ready: false, board: null, boards: [] })
   await s().init()
   await s().newBoard()
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
 })
 
 describe('boardStore', () => {
@@ -69,5 +73,78 @@ describe('boardStore', () => {
     expect(s().board).toBeNull()
     expect(s().boards.map((b) => b.title)).toEqual(['Second'])
     expect(await s().loadBoard('b_missing')).toBe(false)
+  })
+})
+
+describe('saving', () => {
+  const add = (label: string) => s().apply((b) => void opAddItems(b, [{ label }]))
+  const storedLabels = async () => {
+    const stored = await storage.getBoard(s().board?.id as string)
+    return Object.values(stored?.items ?? {}).map((i) => i.label)
+  }
+
+  it('saves an edit made while an earlier save is still running', async () => {
+    add('one')
+    const first = s().flush()
+    add('two')
+    await first
+    expect(s().saveStatus).toBe('saving')
+    await s().flush()
+    expect(s().saveStatus).toBe('saved')
+    expect(await storedLabels()).toEqual(['one', 'two'])
+  })
+
+  it('stores an undo made while the undone edit is being saved', async () => {
+    add('one')
+    await s().flush()
+    add('two')
+    const first = s().flush()
+    s().undo()
+    await Promise.all([first, s().flush()])
+    expect(s().saveStatus).toBe('saved')
+    expect(await storedLabels()).toEqual(['one'])
+  })
+
+  it('tries a failed save again', async () => {
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+    vi.spyOn(storage, 'putBoard').mockRejectedValueOnce(new Error('disk full'))
+    add('one')
+    await s().flush()
+    expect(s().saveStatus).toBe('error')
+    await s().flush()
+    expect(s().saveStatus).toBe('saved')
+    expect(await storedLabels()).toEqual(['one'])
+  })
+
+  it('settles when an undo returns to the stored board', async () => {
+    await s().flush()
+    add('one')
+    s().undo()
+    const put = vi.spyOn(storage, 'putBoard')
+    await s().flush()
+    expect(put).not.toHaveBeenCalled()
+    expect(s().saveStatus).toBe('saved')
+  })
+
+  it('never stores a gesture that can still be cancelled', async () => {
+    add('one')
+    await s().flush()
+    s().beginGesture()
+    s().applyLive((b) => void opAddItems(b, [{ label: 'two' }]))
+    await s().flush()
+    expect(await storedLabels()).toEqual(['one'])
+    s().endGesture()
+    await s().flush()
+    expect(await storedLabels()).toEqual(['one', 'two'])
+  })
+
+  it('lists boards again when a board closes, not after every save', async () => {
+    const list = vi.spyOn(storage, 'listBoards')
+    add('one')
+    await s().flush()
+    expect(list).not.toHaveBeenCalled()
+    await s().closeBoard()
+    expect(list).toHaveBeenCalledTimes(1)
+    expect(s().boards[0]?.itemCount).toBe(1)
   })
 })

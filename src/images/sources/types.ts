@@ -14,7 +14,6 @@ export interface ImageSearchResult {
 
 interface SearchOptions {
   signal?: AbortSignal
-  page?: number
 }
 
 export interface ImageSource {

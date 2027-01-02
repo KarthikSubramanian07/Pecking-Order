@@ -33,9 +33,15 @@ jobs:
             echo "::notice::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is not set; skipping deploy."
           fi
 
+  ci:
+    name: CI
+    needs: credentials
+    if: needs.credentials.outputs.present == 'true'
+    uses: ./.github/workflows/ci.yml
+
   deploy:
     name: Cloudflare Pages
-    needs: credentials
+    needs: [credentials, ci]
     if: needs.credentials.outputs.present == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15

@@ -51,6 +51,26 @@ describe('resolvePackImage', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
+  it('gives up on a lookup that never answers', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.stubGlobal(
+        'fetch',
+        (_url: string, init?: RequestInit) =>
+          new Promise((_, reject) => {
+            init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+          }),
+      )
+      const lookup = resolvePackImage({ id: 'x', label: 'X', wikipedia: 'Hen' })
+      const outcome = expect(lookup).rejects.toThrow('timed out')
+      await vi.advanceTimersByTimeAsync(15_000)
+      await outcome
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('uses direct images as-is', async () => {
     const url = 'https://static.tvmaze.com/a.jpg'
     expect(await resolvePackImage({ id: 'x', label: 'X', image: url })).toEqual({
@@ -66,11 +86,11 @@ describe('resolvePackImage', () => {
       originalimage: { source: 'https://upload.wikimedia.org/x/Hen.jpg', width: 1652 },
       content_urls: { desktop: { page: 'https://en.wikipedia.org/wiki/Rhode_Island_Red' } },
     })
-    const signal = new AbortController().signal
-    const result = await resolvePackImage(
-      { id: 'rir', label: 'RIR', wikipedia: 'Rhode Island Red' },
-      signal,
-    )
+    const result = await resolvePackImage({
+      id: 'rir',
+      label: 'RIR',
+      wikipedia: 'Rhode Island Red',
+    })
     expect(result).toEqual({
       url: THUMB.replace('330px', '500px'),
       credit: {
@@ -82,7 +102,12 @@ describe('resolvePackImage', () => {
     expect(fetch).toHaveBeenCalledWith(
       'https://en.wikipedia.org/api/rest_v1/page/summary/Rhode_Island_Red',
       // No cookies and no referrer: Wikimedia learns nothing about the page.
-      { headers: WIKIMEDIA_HEADERS, credentials: 'omit', referrerPolicy: 'no-referrer', signal },
+      {
+        headers: WIKIMEDIA_HEADERS,
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+        signal: expect.any(AbortSignal),
+      },
     )
   })
 

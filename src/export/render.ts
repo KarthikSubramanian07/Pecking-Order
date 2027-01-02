@@ -9,6 +9,7 @@
 import frauncesItalicLatinExt from '@fontsource-variable/fraunces/files/fraunces-latin-ext-full-italic.woff2?url'
 import frauncesItalicLatin from '@fontsource-variable/fraunces/files/fraunces-latin-full-italic.woff2?url'
 import { HEN_PATHS, HEN_STROKE_WIDTH, HEN_VIEWBOX } from '@/brand/hen'
+import { readableTextOn } from '@/core/palette'
 import type { Board, ImageHash } from '@/core/types'
 import { getImage } from '@/storage/db'
 import { GRAIN_TILE, grainPixels, hashString, seededRandom } from './grain'
@@ -236,7 +237,7 @@ function drawLayout(
       drawCoopFrame(ctx, row, layout.radius.row, p)
       fillRoundRect(ctx, row.labelBox, layout.radius.label, p.hairline)
     }
-    ctx.fillStyle = row.kind === 'tier' ? p.tierInk : p.muted
+    ctx.fillStyle = row.kind === 'tier' && row.color ? readableTextOn(row.color) : p.muted
     drawText(ctx, row.label)
     if (row.emptySlot) drawEggHint(ctx, row.emptySlot, p.muted)
     for (const tile of row.tiles) {
