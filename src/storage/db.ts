@@ -30,6 +30,8 @@ interface PeckDB extends DBSchema {
 
 const DB_NAME = 'pecking-order'
 const DB_VERSION = 1
+/** Imports store their images first and save the board that uses them last. */
+const UNSAVED_IMAGE_GRACE_MS = 60 * 60 * 1000
 
 let dbPromise: Promise<IDBPDatabase<PeckDB>> | null = null
 
@@ -84,9 +86,9 @@ export async function deleteBoard(id: string): Promise<void> {
 
 // ─── Images ───────────────────────────────────────────────────────────────
 
+/** Storing a known image again renews its `createdAt`, which protects it from garbage collection. */
 export async function putImage(image: StoredImage): Promise<void> {
-  const d = await db()
-  if (!(await d.getKey('images', image.hash))) await d.put('images', image)
+  await (await db()).put('images', image)
 }
 
 export async function getImage(hash: ImageHash): Promise<StoredImage | undefined> {
@@ -95,7 +97,8 @@ export async function getImage(hash: ImageHash): Promise<StoredImage | undefined
 
 /**
  * Deletes images no board references. `extraKeep` protects images that are
- * referenced only by unsaved in-memory state (e.g. the undo stack).
+ * referenced only by unsaved in-memory state (e.g. the undo stack). Recent
+ * images stay too: a template or backup may still be on its way to a board.
  */
 export async function collectGarbage(extraKeep: Iterable<ImageHash> = []): Promise<number> {
   const d = await db()
@@ -104,12 +107,14 @@ export async function collectGarbage(extraKeep: Iterable<ImageHash> = []): Promi
     for (const h of referencedImages(board)) keep.add(h)
   }
   const tx = d.transaction('images', 'readwrite')
+  const cutoff = Date.now() - UNSAVED_IMAGE_GRACE_MS
   let removed = 0
   for (const key of await tx.store.getAllKeys()) {
-    if (!keep.has(key)) {
-      await tx.store.delete(key)
-      removed++
-    }
+    if (keep.has(key)) continue
+    const image = await tx.store.get(key)
+    if (image && image.createdAt > cutoff) continue
+    await tx.store.delete(key)
+    removed++
   }
   await tx.done
   return removed
