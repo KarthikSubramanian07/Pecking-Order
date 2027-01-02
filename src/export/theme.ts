@@ -2,7 +2,7 @@
  * Export palette and type. Mirrors `styles/tokens.css` as literals because a
  * canvas cannot read CSS custom properties from a detached render.
  */
-import { parseHex, TIER_INK } from '@/core/palette'
+import { parseHex } from '@/core/palette'
 
 export interface ExportPalette {
   paper: string
@@ -16,8 +16,6 @@ export interface ExportPalette {
   tint: number
   /** Opacity of the paper-grain overlay. */
   grain: number
-  /** Tier label text, dark on every swatch in both themes. */
-  tierInk: string
 }
 
 export const PALETTES = {
@@ -31,7 +29,6 @@ export const PALETTES = {
     accent: '#D97757',
     tint: 0.1,
     grain: 0.07,
-    tierInk: TIER_INK,
   },
   dark: {
     paper: '#1A1714',
@@ -43,7 +40,6 @@ export const PALETTES = {
     accent: '#E5876A',
     tint: 0.14,
     grain: 0.08,
-    tierInk: TIER_INK,
   },
 } as const satisfies Record<'light' | 'dark', ExportPalette>
 
