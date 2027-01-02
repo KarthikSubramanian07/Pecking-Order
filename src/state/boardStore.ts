@@ -5,7 +5,8 @@
  *   an Immer draft and records the previous snapshot for undo.
  * - Drags are "gestures": `beginGesture()` snapshots the board, live moves
  *   during the drag skip history, and `endGesture()` records one undo step.
- * - Persistence is a debounced write-behind to IndexedDB.
+ * - Persistence is a debounced write-behind to IndexedDB. A board needs saving
+ *   whenever it is not the exact snapshot last handed to storage.
  */
 import { produce } from 'immer'
 import { create } from 'zustand'
@@ -46,12 +47,16 @@ interface BoardState {
   duplicateBoard(): Promise<string | null>
   deleteBoard(id: string): Promise<void>
   refreshBoards(): Promise<void>
+  /** Saves the open board if needed, and waits for a save already under way. */
   flush(): Promise<void>
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | undefined
 let refreshSeq = 0
 let gestureStart: Board | null = null
+/** The snapshot last handed to storage, or null if that save failed. */
+let savedBoard: Board | null = null
+let lastSave: Promise<void> = Promise.resolve()
 
 export const useBoardStore = create<BoardState>()((set, get) => {
   const scheduleSave = () => {
@@ -60,7 +65,30 @@ export const useBoardStore = create<BoardState>()((set, get) => {
     saveTimer = setTimeout(() => void get().flush(), SAVE_DELAY_MS)
   }
 
-  const setBoard = (board: Board | null) => set({ board, history: emptyHistory() })
+  const setBoard = (board: Board | null, stored = board) => {
+    gestureStart = null
+    savedBoard = stored
+    set({ board, history: emptyHistory(), saveStatus: 'idle' })
+  }
+
+  /** Half-finished gestures are not saved: they can still be cancelled. */
+  const unsaved = () => {
+    const board = gestureStart ?? get().board
+    return board === savedBoard ? null : board
+  }
+
+  const save = async (board: Board) => {
+    savedBoard = board
+    try {
+      await storage.putBoard(board)
+      if (savedBoard === board && !unsaved()) set({ saveStatus: 'saved' })
+    } catch (err) {
+      console.error('Save failed', err)
+      if (savedBoard !== board) return
+      savedBoard = null
+      set({ saveStatus: 'error' })
+    }
+  }
 
   return {
     board: null,
@@ -135,8 +163,9 @@ export const useBoardStore = create<BoardState>()((set, get) => {
 
     async openBoard(board) {
       await get().flush()
-      setBoard(board)
+      setBoard(board, null)
       await storage.putBoard(board)
+      savedBoard = board
       await get().refreshBoards()
       return board.id
     },
@@ -150,8 +179,10 @@ export const useBoardStore = create<BoardState>()((set, get) => {
     },
 
     async closeBoard() {
+      if (!get().board) return
       await get().flush()
       setBoard(null)
+      await get().refreshBoards()
     },
 
     async duplicateBoard() {
@@ -177,16 +208,11 @@ export const useBoardStore = create<BoardState>()((set, get) => {
 
     async flush() {
       clearTimeout(saveTimer)
-      const { board } = get()
-      if (!board || get().saveStatus !== 'saving') return
-      try {
-        await storage.putBoard(board)
-        set({ saveStatus: 'saved' })
-        void get().refreshBoards()
-      } catch (err) {
-        console.error('Save failed', err)
-        set({ saveStatus: 'error' })
-      }
+      const board = unsaved()
+      if (board) lastSave = save(board)
+      await lastSave
+      // Undoing back to the stored snapshot leaves nothing to write.
+      if (get().saveStatus === 'saving' && !unsaved()) set({ saveStatus: 'saved' })
     },
   }
 })
